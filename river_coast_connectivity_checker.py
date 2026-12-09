@@ -21,6 +21,7 @@ class RiverCoastConnectivityChecker:
         self.dialog = None
         self.river_sources = []
         self.coast_sources = []
+        self._source_read_errors = []
 
     def initGui(self):
         icon_path = os.path.join(os.path.dirname(__file__), "icon.svg")
@@ -130,6 +131,7 @@ class RiverCoastConnectivityChecker:
         self.coast_combo.clear()
         self.river_sources = []
         self.coast_sources = []
+        self._source_read_errors = []
         layers = [
             lyr for lyr in QgsProject.instance().mapLayers().values()
             if isinstance(lyr, QgsVectorLayer) and lyr.isValid()
@@ -193,6 +195,10 @@ class RiverCoastConnectivityChecker:
                 self.dialog, "No readable layers",
                 "No readable vector layers were found in the selected source. "
                 "For a File Geodatabase, select the .gdb folder itself."
+                + (
+                    "\\n\\nDetails:\\n" + "\\n".join(self._source_read_errors[:8])
+                    if self._source_read_errors else ""
+                )
             )
             return
 
@@ -213,6 +219,7 @@ class RiverCoastConnectivityChecker:
 
     def _layers_from_path(self, path):
         result = []
+        self._source_read_errors = []
         is_gdb = os.path.isdir(path) and path.lower().endswith(".gdb")
         is_gpkg = os.path.isfile(path) and path.lower().endswith(".gpkg")
 
@@ -235,8 +242,13 @@ class RiverCoastConnectivityChecker:
                         layer = QgsVectorLayer(fallback_uri, name, "ogr")
                     if layer.isValid():
                         result.append(layer)
-                except Exception:
-                    continue
+                except Exception as error:
+                    self._source_read_errors.append(
+                        "Could not read sublayer '{}': {}".format(
+                            getattr(detail, "name", lambda: "unknown")(),
+                            error
+                        )
+                    )
 
             # Some QGIS/OGR builds return no sublayer details for a GDB.
             # Try opening the dataset as an OGR source as a final fallback.
